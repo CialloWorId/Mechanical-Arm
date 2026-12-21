@@ -1,0 +1,25 @@
+<RCC>
+    <qresource prefix="/folder">
+        <file>res/background/button.png</file>
+        <file>res/background/button_hover.png</file>
+        <file>res/background/button_minimize.png</file>
+        <file>res/background/button_quit.png</file>
+        <file>res/background/robot_icon.png</file>
+        <file>res/background/groove.png</file>
+        <file>res/background/Server_Ping_1_2d_64.png</file>
+        <file>res/background/Server_Ping_2_2d_64.png</file>
+        <file>res/background/Server_Ping_3_2d_64.png</file>
+        <file>res/background/Server_Ping_4_2d_64.png</file>
+        <file>res/background/Server_Ping_5_2d_64.png</file>
+        <file>res/background/Server_Pinging_1_2d_64.png</file>
+        <file>res/background/Server_Pinging_2_2d_64.png</file>
+        <file>res/background/Server_Pinging_3_2d_64.png</file>
+        <file>res/background/Server_Pinging_4_2d_64.png</file>
+        <file>res/background/Server_Pinging_5_2d_64.png</file>
+        <file>res/background/Server_Unreachable_2d_64.png</file>
+        <file>res/background/sunken.png</file>
+        <file>res/background/window.png</file>
+        <file>res/font/unifont-16.0.04.ttf</file>
+        <file>res/sound/click.wav</file>
+    </qresource>
+</RCC>
