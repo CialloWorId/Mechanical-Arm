@@ -110,7 +110,7 @@ python test/tcp_stress_server.py --port 9000 --close-after 3 --duration 18 --sta
 每秒输出一行，大致格式：
 
 ```text
-[时间] 连接 当前=1 累计=1 | 帧 21.0/s (控制 19.0/s, ping 2.0/s) | 无效 0 | 流量 0.2 KB/s | 间隔 avg=50.0ms min=48.5ms max=51.7ms | 角度 底座=0.0° J1=0.0° J2=0.0° J3=0.0° 夹爪=闭合 | ping回复=2 ping丢弃=0 强制断开=0
+[时间] 连接 当前=1 累计=1 | 帧 21.0/s (控制 19.0/s, ping 2.0/s) | 无效 0 | 流量 0.2 KB/s | 间隔 avg=50.0ms min=48.5ms max=51.7ms | 回复延迟 avg=102.6ms min=69.9ms max=135.3ms | 角度 底座=0.0° J1=0.0° J2=0.0° J3=0.0° 夹爪=闭合 | ping回复=2 ping丢弃=0 强制断开=0
 ```
 
 字段含义：
@@ -120,8 +120,11 @@ python test/tcp_stress_server.py --port 9000 --close-after 3 --duration 18 --sta
 - `无效`：帧尾不匹配、范围非法等无效帧数量
 - `流量`：接收字节速率
 - `间隔`：相邻有效帧之间的时间间隔统计
+- `回复延迟`：本统计周期内成功发出 Ping 回复的实际延迟（固定延迟 + 随机抖动）的 avg / min / max；没有回复时显示 `-`
 - `角度` / `夹爪`：最近一次合法控制帧解析结果
 - `ping回复` / `ping丢弃` / `强制断开`：累计统计
+
+使用 `--jitter-ms` 时，可以有效看到 `回复延迟` 每秒的 min / max / avg 随机变化。
 
 ## 注意事项
 

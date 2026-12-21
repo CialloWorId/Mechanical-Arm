@@ -49,6 +49,11 @@ class Stats:
         self.ping_replies_dropped = 0
         self.forced_closes = 0
 
+        self.ping_delay_count = 0
+        self.ping_delay_sum_ms = 0.0
+        self.ping_delay_min_ms = None
+        self.ping_delay_max_ms = None
+
         self.last_frame_time = None
         self.interval_sum_ms = 0.0
         self.interval_count = 0
@@ -82,6 +87,14 @@ class Stats:
     def reset_frame_interval(self):
         self.last_frame_time = None
 
+    def record_ping_delay(self, delay_ms):
+        self.ping_delay_count += 1
+        self.ping_delay_sum_ms += delay_ms
+        if self.ping_delay_min_ms is None or delay_ms < self.ping_delay_min_ms:
+            self.ping_delay_min_ms = delay_ms
+        if self.ping_delay_max_ms is None or delay_ms > self.ping_delay_max_ms:
+            self.ping_delay_max_ms = delay_ms
+
     def print_interval(self, interval_s):
         frames = self.total_frames - self._prev_frames
         control = self.control_frames - self._prev_control
@@ -100,6 +113,14 @@ class Stats:
         else:
             interval_text = "间隔 -"
 
+        if self.ping_delay_count:
+            delay_avg = self.ping_delay_sum_ms / self.ping_delay_count
+            delay_min = self.ping_delay_min_ms if self.ping_delay_min_ms is not None else 0.0
+            delay_max = self.ping_delay_max_ms if self.ping_delay_max_ms is not None else 0.0
+            delay_text = f"回复延迟 avg={delay_avg:.1f}ms min={delay_min:.1f}ms max={delay_max:.1f}ms"
+        else:
+            delay_text = "回复延迟 -"
+
         base, j1, j2, j3 = self.last_angles
         claw_text = "张开" if self.last_claw else "闭合"
         stamp = time.strftime("%H:%M:%S")
@@ -108,7 +129,7 @@ class Stats:
             f"[{stamp}] 连接 当前={self.active_connections} 累计={self.total_connections} | "
             f"帧 {frames / interval_s:.1f}/s (控制 {control / interval_s:.1f}/s, "
             f"ping {ping / interval_s:.1f}/s) | 无效 {invalid} | "
-            f"流量 {nbytes / 1024.0 / interval_s:.1f} KB/s | {interval_text} | "
+            f"流量 {nbytes / 1024.0 / interval_s:.1f} KB/s | {interval_text} | {delay_text} | "
             f"角度 底座={base / 10.0:.1f}° J1={j1 / 10.0:.1f}° "
             f"J2={j2 / 10.0:.1f}° J3={j3 / 10.0:.1f}° 夹爪={claw_text} | "
             f"ping回复={replies} ping丢弃={dropped} 强制断开={forced}",
@@ -119,6 +140,10 @@ class Stats:
         self.interval_count = 0
         self.interval_min_ms = None
         self.interval_max_ms = None
+        self.ping_delay_count = 0
+        self.ping_delay_sum_ms = 0.0
+        self.ping_delay_min_ms = None
+        self.ping_delay_max_ms = None
         self._prev_frames = self.total_frames
         self._prev_control = self.control_frames
         self._prev_ping = self.ping_frames
@@ -152,6 +177,7 @@ async def send_ping_reply(conn, args, stats):
             conn.writer.write(PING_REPLY)
             await conn.writer.drain()
         stats.ping_replies_sent += 1
+        stats.record_ping_delay(delay_ms)
     except asyncio.CancelledError:
         pass
     except (ConnectionError, OSError, RuntimeError):

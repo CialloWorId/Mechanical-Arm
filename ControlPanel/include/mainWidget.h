@@ -31,8 +31,6 @@ private slots:
     void on_btn_Reset_clicked();
     void readAndSend();
     void delayCount();
-
-private:
     void startConnect();
 
 private:
