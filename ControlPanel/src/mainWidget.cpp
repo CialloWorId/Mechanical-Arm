@@ -43,6 +43,7 @@ mainWidget::mainWidget(QWidget *parent)
     manualDisConnect = false;
     isPing = 0;
     lastPing = 0;
+    waitPingAnswer = false;
 
     ui->slider_AngleBase->setText("底座目标角: 0.0°");
     ui->slider_AngleJoint1->setText("关节1目标角: 0.0°");
@@ -51,21 +52,33 @@ mainWidget::mainWidget(QWidget *parent)
 
     connect(beatTimer, &QTimer::timeout, this, &mainWidget::readAndSend);
 
+    /* 连接成功 */
     connect(socket, &QTcpSocket::connected, this,
             [this]()->void {
                 isConnecting = false;
+                manualDisConnect = false;
+                isPing = 0;
+                waitPingAnswer = false;
+                delayQueue.clear();
+                recvBuffer.clear();
                 timeOutTimer->stop();
                 ui->label_ConnectStatus->setText("已连接");
                 ui->label_NetStatus->setStatus(netStatus::CONNECTED_DELAY_5);
             });
+    /* 连接断开 */
     connect(socket, &QTcpSocket::disconnected, this,
             [this]()->void {
                 isPing = 0;
+                waitPingAnswer = false;
                 delayQueue.clear();
-                /* 正在连接状态时的disconnected是用户断开或连接失败，这里直接返回防止覆盖这两种情况时设置的状态 */
+                recvBuffer.clear();
+                if (pingTimer->isActive())
+                {
+                    pingTimer->stop();
+                }
+                /* 正在连接时进disconnect可能是连接时用户主动断开、连接失败、自动重连，这里不处理防止覆盖 */
                 if (isConnecting)
                 {
-                    isConnecting = false;
                     return;
                 }
                 if (manualDisConnect)
@@ -74,13 +87,16 @@ mainWidget::mainWidget(QWidget *parent)
                     ui->label_ConnectStatus->setText("已断开");
                     ui->label_NetStatus->setStatus(netStatus::UNCONNECTED);
                     qInfo() << "用户断开连接";
+                    return;
                 }
-                else
-                {
-                    ui->label_ConnectStatus->setText("连接丢失");
-                    ui->label_NetStatus->setStatus(netStatus::UNCONNECTED);
-                }
+                /* ping超时和连接丢失自动重连 */
+                isConnecting = true;
+                ui->label_ConnectStatus->setText("正在重连");
+                ui->label_NetStatus->setStatus(netStatus::CONNECTING);
+                timeOutTimer->stop();
+                QTimer::singleShot(0, this, [this]()->void { startConnect(); });
             });
+    /* 发生错误 */
     connect(socket, &QTcpSocket::errorOccurred, this,
             [this](QAbstractSocket::SocketError error) {
                 const QString errorName = QMetaEnum::fromType<QAbstractSocket::SocketError>().valueToKey(error);
@@ -106,19 +122,19 @@ mainWidget::mainWidget(QWidget *parent)
                 }
                 else
                 {
-                    if (socket->state() != QAbstractSocket::UnconnectedState)
-                    {
-                        manualDisConnect = false;
-                        socket->abort();
-                    }
-
-                    qWarning() << "连接错误:"
+                    qWarning() << "连接错误，自动重连:"
                                << "error=" << errorName
                                << "code=" << static_cast<int>(error)
                                << "message=" << socket->errorString()
                                << "state=" << socket->state();
+                    manualDisConnect = false;
+                    if (socket->state() != QAbstractSocket::UnconnectedState)
+                    {
+                        socket->abort();
+                    }
                 }
             });
+    /* 连接超时 */
     connect(timeOutTimer, &QTimer::timeout, this,
             [this]()->void {
                 if (!isConnecting)
@@ -134,13 +150,14 @@ mainWidget::mainWidget(QWidget *parent)
                 ui->label_NetStatus->setStatus(netStatus::UNCONNECTED);
                 qWarning() << "连接超时，终止连接";
             });
-
+    /* ping超时 */
     connect(pingTimer, &QTimer::timeout, this,
            [this]()->void {
+                qWarning() << "ping超时，断开自动重连";
+                waitPingAnswer = false;
+                manualDisConnect = false;
                 if (socket->state() != QAbstractSocket::UnconnectedState)
                 {
-                    qWarning() << "ping超时，主动断开连接";
-                    manualDisConnect = false;
                     socket->abort();
                 }
     });
@@ -172,9 +189,14 @@ void mainWidget::on_btn_Connect_clicked()
     ui->label_NetStatus->setStatus(netStatus::CONNECTING);
     isConnecting = true;
 
+    hostName = ui->lineEdit_IP_or_mDNS->text();
+    port = ui->lineEdit_Port->text().toUShort();
+    startConnect();
+}
+
+void mainWidget::startConnect()
+{
     QHostAddress address;
-    QString hostName = ui->lineEdit_IP_or_mDNS->text();
-    quint16 port = ui->lineEdit_Port->text().toUShort();
     /* 根据QHostAddress是否解析成功选择用IP地址还是mDNS域名连接 */
     if (address.setAddress(hostName))
     {
@@ -263,10 +285,11 @@ void mainWidget::readAndSend()
 
     if (socket->state() == QAbstractSocket::ConnectedState)
     {
-        if (!isPing)
+        /* 控制每10次定时器溢出ping一次，近似500ms，如果有ping还没收到回应就跳过 */
+        isPing = (isPing + 1) % 10;
+        if (!isPing && !waitPingAnswer)
         {
-            /* 控制每10次定时器溢出ping一次，近似500ms */
-            isPing = (isPing + 1) % 10;
+            waitPingAnswer = true;
             pingTimer->start();
             lastPing = QDateTime::currentMSecsSinceEpoch();
             socket->write("ar ciallo! m");
@@ -311,6 +334,7 @@ void mainWidget::delayCount()
         /* 收到完整回应 */
         recvBuffer.remove(0, pos + expectedPing.size());
         pingTimer->stop();
+        waitPingAnswer = false;
         const int delay = static_cast<int>(QDateTime::currentMSecsSinceEpoch() - lastPing);
         delayQueue.enqueue(delay);
         while (delayQueue.size() > 5)

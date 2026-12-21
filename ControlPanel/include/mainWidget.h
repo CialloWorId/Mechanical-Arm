@@ -33,13 +33,19 @@ private slots:
     void delayCount();
 
 private:
+    void startConnect();
+
+private:
     Ui::mainWidget *ui;
     QTcpSocket *socket;
     QTimer *beatTimer;
     QTimer *timeOutTimer;
     QTimer *pingTimer;
+    QString hostName;
+    quint16 port;
     bool isConnecting, manualDisConnect;
     int isPing;
+    bool waitPingAnswer;
     QQueue<int> delayQueue;
     qint64 lastPing;
     QByteArray recvBuffer;
